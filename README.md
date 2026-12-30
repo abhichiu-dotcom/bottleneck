@@ -17,7 +17,21 @@ Draw a venue, watch where its crowd gets dangerous, and find the single change t
 - **Tests fixes for you**: wider doors, new exits, barriers, better directions and staggered arrivals.
 - **Lets you draw your own plan** and share it as a link. The whole plan is stored in the link.
 
-It comes with four example venues: a nightclub, a temple gate, a concert and a stadium.
+It comes with seven example venues:
+
+| Venue | What goes wrong |
+|---|---|
+| Nightclub | Everyone heads for the door they came in by |
+| Church | One service lets out as the next one arrives |
+| Concert | People at the back press towards the stage |
+| Stadium | 1,100 people leave a stand at once |
+| Subway | Two trains empty towards the same stairs |
+| School hallway | Four streams of students cross in one place |
+| Black Friday | A whole line goes for the same table of TVs |
+
+The layouts and crowd sizes are made up to show different problems. They aren't real places.
+
+![A church where one service lets out as the next arrives](docs/church.png)
 
 ## Choosing a fix fairly
 
@@ -26,6 +40,8 @@ Trying many changes and keeping the best one makes luck look like improvement. B
 1. Each change is tried on the same simulated people as the original plan, so a difference comes from the change and not from who turned up.
 2. The best six are tried on more crowds.
 3. The winner is judged on **eight new crowds** that had no part in choosing it, with a 95% interval from a paired t-test. If the improvement could be luck, the app says so.
+
+A change that stops people getting out is thrown away, even if it looks calm.
 
 ![Widening the main door, before and after, on eight new crowds](docs/fix.png)
 
