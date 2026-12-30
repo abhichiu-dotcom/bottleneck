@@ -68,11 +68,12 @@ export function candidates(plan: Plan, base: Outcome): Fix[] {
   for (const g of plan.goals.filter((q) => q.kind === "stage")) {
     const L = dist(g.a, g.b), ux = (g.b.x - g.a.x) / L, uy = (g.b.y - g.a.y) / L, c = lerp(g.a, g.b, 0.5);
     const flip = (c.x + -uy * 2 - plan.w / 2) ** 2 + (c.y + ux * 2 - plan.h / 2) ** 2 < (c.x + uy * 2 - plan.w / 2) ** 2 + (c.y - ux * 2 - plan.h / 2) ** 2 ? 1 : -1, nx = -uy * flip, ny = ux * flip;
+    const from = g.name === "Stage" ? "the stage" : g.name;
     const at = (u: number, v: number): Pt => ({ x: c.x + ux * u + nx * v, y: c.y + uy * u + ny * v });
-    barrier("Divide the front with a centre barrier", "A 9 m rail running out from the stage.", [{ a: at(0, 1), b: at(0, 10) }]);
+    barrier("Divide the front with a centre barrier", `A 9 m rail running out from ${from}.`, [{ a: at(0, 1), b: at(0, 10) }]);
     for (const d of [4, 7]) {
-      barrier(`Add a crowd barrier ${d} m from the stage`, "Two rails with a gap in the middle, to take the push from behind.", [{ a: at(-L / 2, d), b: at(-1.2, d) }, { a: at(1.2, d), b: at(L / 2, d) }]);
-      barrier(`Add an arc of barrier ${d} m from the stage`, "One rail across the middle. People go round the ends.", [{ a: at(-L / 3, d), b: at(0, d + 1.5) }, { a: at(0, d + 1.5), b: at(L / 3, d) }]);
+      barrier(`Add a crowd barrier ${d} m from ${from}`, "Two rails with a gap in the middle, to take the push from behind.", [{ a: at(-L / 2, d), b: at(-1.2, d) }, { a: at(1.2, d), b: at(L / 2, d) }]);
+      barrier(`Add an arc of barrier ${d} m from ${from}`, "One rail across the middle. People go round the ends.", [{ a: at(-L / 3, d), b: at(0, d + 1.5) }, { a: at(0, d + 1.5), b: at(L / 3, d) }]);
     }
   }
   const near = exits.reduce<{ g: Seg; d: number } | null>((m, g) => { const d = segDist(hot, g); return !m || d < m.d ? { g, d } : m; }, null);
@@ -108,6 +109,7 @@ const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
  * 1. Screen every candidate on one crowd.  2. Re-test the best six on four crowds and pick a winner.
  * 3. Judge that winner on eight crowds it has never seen, because the best of many always looks
  *    better than it is on the crowds that picked it.
+ * A change that stops people getting out is thrown away, however calm it looks.
  */
 export async function study(plan: Plan, run: Runner, tell: (done: number, total: number, stage: string, tested: Tested[]) => void, stop: () => boolean): Promise<Study | null> {
   const first = await run(plan, PICK[0]!);
@@ -115,24 +117,28 @@ export async function study(plan: Plan, run: Runner, tell: (done: number, total:
   const total = 1 + fixes.length + finalists * 3 + 3 + FRESH.length * 2;
   let done = 1;
   const tested: Tested[] = [];
+  const traps = (r: Outcome) => first.clear95 !== null && r.clear95 === null;
   const go = async (p: Plan, seed: number, stage: string) => { const r = await run(p, seed); done++; if (!stop()) tell(done, total, stage, tested); return r; };
   tell(done, total, `Trying ${fixes.length} changes`, tested);
   await Promise.all(fixes.map(async (fix) => {
-    try { const r = await go(fix.plan, PICK[0]!, `Trying ${fixes.length} changes`); tested.push({ fix, risk: r.risk, peak: r.peak, clear95: r.clear95, seeds: 1 }); } catch { done++; /* a change that makes the plan unusable is simply not a candidate */ }
+    try { const r = await go(fix.plan, PICK[0]!, `Trying ${fixes.length} changes`); if (!traps(r)) tested.push({ fix, risk: r.risk, peak: r.peak, clear95: r.clear95, seeds: 1 }); } catch { done++; /* a change that makes the plan unusable is simply not a candidate */ }
   }));
   if (stop()) return null;
   // Lower risk first; ties go to the lower peak density.
   const order = (a: Tested, b: Tested) => a.risk - b.risk || a.peak - b.peak;
   tested.sort(order);
-  const top = tested.slice(0, finalists), rest = PICK.slice(1);
+  let top = tested.slice(0, finalists); const rest = PICK.slice(1);
   const baseline = Promise.all(rest.map((s) => go(plan, s, "Re-testing the best")));
+  const trapped = new Set<Tested>();
   await Promise.all(top.map(async (t) => {
     const r = await Promise.all(rest.map((s) => go(t.fix.plan, s, "Re-testing the best")));
+    if (r.some(traps)) trapped.add(t);
     t.risk = mean([t.risk, ...r.map((q) => q.risk)]); t.peak = mean([t.peak, ...r.map((q) => q.peak)]); t.seeds = PICK.length;
   }));
   const baseRisk = mean([first.risk, ...(await baseline).map((b) => b.risk)]);
   if (stop()) return null;
-  top.sort(order);
+  for (const t of trapped) tested.splice(tested.indexOf(t), 1);
+  top = top.filter((t) => !trapped.has(t)).sort(order);
   tested.sort((a, b) => b.seeds - a.seeds || order(a, b));
   const best = top[0]?.fix ?? null;
   if (!best || baseRisk === 0) return { tested, baseRisk, best: null, confirm: null, runs: done };
