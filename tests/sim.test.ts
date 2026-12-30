@@ -67,6 +67,10 @@ describe("engine", () => {
     const boxed = room({ walls: [{ a: { x: 9, y: 0 }, b: { x: 9, y: 10 } }] });
     expect(() => new Sim(boxed, 1)).toThrow(/open floor/);
   });
+  it("lets everyone out of the church, subway and school, and clears the church's front doors both ways", () => {
+    for (const key of ["church", "subway", "school"]) { const p = SCENARIOS.find((s) => s.key === key)!.plan, o = simulate(p, 1); expect(o.left, key).toBe(o.total); }
+    expect(simulate(SCENARIOS.find((s) => s.key === "church")!.plan, 1).perGoal).toEqual({ street: 380, hall: 260 });
+  }, 60_000);
   it("runs every built-in scenario", () => { for (const s of SCENARIOS) { const sim = new Sim(s.plan, 1); for (let i = 0; i < 300; i++) sim.step(); expect(sim.x.every(Number.isFinite)).toBe(true); } });
 });
 
@@ -87,6 +91,7 @@ describe("finding a fix", () => {
     for (const s of SCENARIOS) for (const c of candidates(s.plan, fake(1))) { expect(JSON.stringify(c.plan)).not.toBe(JSON.stringify(s.plan)); expect(solids(c.plan).every((q) => [q.a.x, q.a.y, q.b.x, q.b.y].every(Number.isFinite))).toBe(true); }
   });
   it("never opens a wall beside a stage", () => { const c = SCENARIOS.find((s) => s.key === "concert")!; expect(candidates(c.plan, { ...fake(1), peakAt: { x: 22, y: 5 } }).some((f) => f.label.startsWith("Open"))).toBe(false); });
+  it("names what people are pressing towards", () => { const c = SCENARIOS.find((s) => s.key === "store")!, l = candidates(c.plan, fake(1)).map((f) => f.label + f.why).join(); expect(l).toContain("from TV deals"); expect(l).not.toContain("the stage"); });
   it("checks the winner on crowds that did not choose it", async () => {
     const seen: number[] = [];
     const r = await study(room(), async (p, seed) => { if (JSON.stringify(p) !== JSON.stringify(room())) seen.push(seed); return fake(p.goals.length > 1 ? 5 : 9); }, () => {}, () => false);
@@ -99,6 +104,10 @@ describe("finding a fix", () => {
     let k = 1; const noise = () => { k = (k * 16807) % 2147483647; return 100 + 40 * (k / 2147483647 - 0.5); };
     const r = await study(room(), async () => fake(noise()), () => {}, () => false);
     expect(r!.confirm!.risk.hi).toBeGreaterThan(0);
+  });
+  it("never picks a change that keeps people from getting out", async () => {
+    const r = await study(room(), async (p) => (p.goals.length > 1 ? { ...fake(0), clear95: null } : fake(p.walls.length ? 5 : 9)), () => {}, () => false);
+    expect(r!.best!.label).not.toMatch(/exit/); expect(r!.tested.some((t) => t.fix.label.includes("2 m exit"))).toBe(false);
   });
   it("says so when there is nothing to fix", async () => { expect((await study(room(), async () => fake(0), () => {}, () => false))!.best).toBeNull(); });
 });
