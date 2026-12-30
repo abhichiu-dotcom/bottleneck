@@ -23,7 +23,7 @@ export function PlanCanvas(p: Props) {
   const [, bump] = useState(0);
 
   const fit = () => {
-    const c = ref.current!, { plan } = live.current, narrow = c.clientWidth < 700, left = narrow ? 14 : 208, top = narrow ? 58 : 34, right = 26, bottom = narrow ? 84 : 98;
+    const c = ref.current!, { plan } = live.current, narrow = c.clientWidth < 700, left = narrow ? 14 : 208, top = narrow ? 58 : 34, right = !narrow && plan.goals.some((q) => Math.min(q.a.x, q.b.x) > plan.w - 1.5) ? 124 : 26, bottom = narrow ? 84 : 98;
     const s = Math.min((c.clientWidth - left - right) / plan.w, (c.clientHeight - top - bottom) / plan.h);
     return { s, ox: left + (c.clientWidth - left - right - plan.w * s) / 2, oy: top + (c.clientHeight - top - bottom - plan.h * s) / 2 };
   };
